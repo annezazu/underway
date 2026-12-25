@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace FutureDrafts\Dashboard;
 
 use FutureDrafts\Rest\Controller;
+use WP_REST_Request;
 
 final class Widget
 {
@@ -79,22 +80,34 @@ final class Widget
      * renders without a second request (and a second WordPress bootstrap).
      * The path must match api.js listEntries() exactly. apiFetch's preloading
      * middleware serves a GET once, so later re-fetches still hit the server.
+     *
+     * The list callback is called directly rather than through
+     * rest_preload_api_request(), which would boot the REST server (firing
+     * rest_api_init and registering every route) on each dashboard load just
+     * for this one response. The trade-off: rest_pre_dispatch,
+     * rest_post_dispatch and rest_request_*_callbacks filters do not run for
+     * this first render; the widget's later requests still go through them.
      */
     private function preloadEntries(): void
     {
-        if (!current_user_can('edit_posts') || !function_exists('rest_preload_api_request')) {
+        $controller = new Controller();
+        if (!$controller->canEditPosts()) {
             return;
         }
 
-        $preloaded = array_reduce(
-            ['/' . Controller::NAMESPACE . '/entries'],
-            'rest_preload_api_request',
-            []
-        );
+        $path     = '/' . Controller::NAMESPACE . '/entries';
+        $response = rest_ensure_response($controller->list(new WP_REST_Request('GET', $path)));
 
-        if ($preloaded === []) {
+        if ($response->is_error() || $response->get_status() !== 200) {
             return;
         }
+
+        $preloaded = [
+            $path => [
+                'body'    => $response->get_data(),
+                'headers' => (object) $response->get_headers(),
+            ],
+        ];
 
         wp_add_inline_script(
             'wp-api-fetch',
