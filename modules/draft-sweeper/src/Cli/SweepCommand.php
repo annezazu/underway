@@ -56,11 +56,18 @@ final class SweepCommand
                 'R' => round($score->recency, 2),
                 'T' => round($score->relevance, 2),
                 'total' => round($score->total, 3),
-                'summary' => mb_strimwidth($summarizer->summarize($draft), 0, 80, '…'),
+                'draft' => $draft,
             ];
         }
         usort($rows, fn($a, $b) => $b['total'] <=> $a['total']);
         $rows = array_slice($rows, 0, $limit);
+
+        // Summarise only the rows that are shown: with AI on, each summary can be a paid call.
+        foreach ($rows as &$row) {
+            $row['summary'] = mb_strimwidth($summarizer->summarize($row['draft']), 0, 80, '…');
+            unset($row['draft']);
+        }
+        unset($row);
 
         \WP_CLI\Utils\format_items('table', $rows, array_keys($rows[0]));
     }
