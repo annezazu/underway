@@ -106,7 +106,17 @@ final class DashboardWidget
             wp_send_json_error('bad_request', 400);
         }
         $this->dismiss($postId);
-        wp_send_json_success();
+
+        // Send the refreshed widget back with the dismissal so the browser
+        // doesn't need a second draft_sweeper_refresh request. The dismissal
+        // is already saved, so a render failure must not turn into an error:
+        // reply without html and let the script fall back to refreshing.
+        try {
+            $html = $this->renderShell();
+        } catch (\Throwable $e) {
+            wp_send_json_success();
+        }
+        wp_send_json_success(['html' => $html]);
     }
 
     private function dismiss(int $postId): void
