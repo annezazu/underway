@@ -24,6 +24,13 @@ defined( 'ABSPATH' ) || exit;
 
 final class AI_Enhancer {
 
+	/**
+	 * Output cap for the starter-questions prompt. Four questions of at most
+	 * 12 words is roughly 60-80 tokens; the rest is headroom so a reply with a
+	 * stray preamble or longer words is not cut off mid-question.
+	 */
+	private const MAX_TOKENS = 200;
+
 	public static function is_available(): bool {
 		// When bundled inside Underway, the AI master+per-module setting governs AI.
 		if ( defined( 'UNDERWAY_BUNDLED' ) ) {
@@ -95,14 +102,13 @@ final class AI_Enhancer {
 	 * our short-form prompts.
 	 */
 	private static function run_prompt( string $prompt ): ?string {
-		// When bundled, route through Underway's shared AI client which supports both
-		// the fluent helper (wp_ai_client_prompt) and the static class surface.
+		// When bundled, route through Underway's shared AI client.
 		if ( defined( 'UNDERWAY_BUNDLED' ) && class_exists( '\\Underway\\Ai\\AiClient' ) ) {
-			return \Underway\Ai\AiClient::generate_text( $prompt );
+			return \Underway\Ai\AiClient::generate_text( $prompt, [ 'max_tokens' => self::MAX_TOKENS ] );
 		}
 
 		try {
-			$response = wp_ai_client_prompt( $prompt )->generate_text();
+			$response = wp_ai_client_prompt( $prompt )->using_max_tokens( self::MAX_TOKENS )->generate_text();
 		} catch ( \Throwable $e ) {
 			return null;
 		}

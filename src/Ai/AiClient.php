@@ -6,13 +6,11 @@ namespace Underway\Ai;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Thin wrapper around the two surfaces WordPress exposes for the AI Client:
- *   - The fluent helper `wp_ai_client_prompt( $prompt )->generate_text()`
- *   - The static class `\WordPress\AiClient\AiClient::generateText( [...] )`
+ * Thin wrapper around the WordPress AI Client fluent helper
+ * `wp_ai_client_prompt( $prompt )->generate_text()` (WP 7.0+).
  *
- * Either may be present depending on plugin version; we try the fluent helper
- * first and fall back to the class. If neither is available, returns null and
- * callers should fall back to non-AI behavior.
+ * Returns null when no AI is available or the call fails, so callers can fall
+ * back to non-AI behavior.
  */
 final class AiClient {
 
@@ -20,44 +18,32 @@ final class AiClient {
 	 * Generate a short text completion.
 	 *
 	 * @param string              $prompt  Prompt text.
-	 * @param array<string,mixed> $options Optional config (max_tokens, model, etc.) passed through when supported.
+	 * @param array<string,mixed> $options Optional config. Supported: `max_tokens` (int), the cap on generated tokens.
 	 * @return string|null Generated text, or null on failure / when no AI is available.
 	 */
 	public static function generate_text( string $prompt, array $options = [] ): ?string {
-		if ( ! ProviderResolver::has_provider() ) {
+		if ( ! ProviderResolver::has_provider() || ! function_exists( 'wp_ai_client_prompt' ) ) {
 			return null;
 		}
 
-		// 1) Fluent helper.
-		if ( function_exists( 'wp_ai_client_prompt' ) ) {
-			try {
-				$builder = wp_ai_client_prompt( $prompt );
-				if ( isset( $options['max_tokens'] ) && method_exists( $builder, 'max_tokens' ) ) {
-					$builder = $builder->max_tokens( (int) $options['max_tokens'] );
-				}
-				$result = $builder->generate_text();
-				$text   = self::extract_text( $result );
-				if ( $text !== null ) {
-					return $text;
-				}
-			} catch ( \Throwable $e ) {
-				// Fall through to next surface.
-				error_log( '[Underway] wp_ai_client_prompt failed: ' . $e->getMessage() );
+		try {
+			$builder = wp_ai_client_prompt( $prompt );
+			// The builder proxies SDK methods through __call(), so method_exists() can't detect them.
+			if ( isset( $options['max_tokens'] ) && (int) $options['max_tokens'] > 0 ) {
+				$builder = $builder->using_max_tokens( (int) $options['max_tokens'] );
 			}
+			$result = $builder->generate_text();
+		} catch ( \Throwable $e ) {
+			error_log( '[Underway] wp_ai_client_prompt failed: ' . $e->getMessage() );
+			return null;
 		}
 
-		// 2) Static class surface.
-		if ( class_exists( '\\WordPress\\AiClient\\AiClient' ) ) {
-			try {
-				$config = array_merge( [ 'prompt' => $prompt ], $options );
-				$result = \WordPress\AiClient\AiClient::generateText( $config );
-				return self::extract_text( $result );
-			} catch ( \Throwable $e ) {
-				error_log( '[Underway] AiClient::generateText failed: ' . $e->getMessage() );
-			}
+		if ( is_wp_error( $result ) ) {
+			error_log( '[Underway] wp_ai_client_prompt failed: ' . $result->get_error_code() . ': ' . $result->get_error_message() );
+			return null;
 		}
 
-		return null;
+		return self::extract_text( $result );
 	}
 
 	private static function extract_text( mixed $result ): ?string {
