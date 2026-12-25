@@ -32,8 +32,8 @@ final class Onboarding {
 
 		// Every activation path in the admin (Plugins screen, Add New cards,
 		// the plugin-information modal, the installer's "Activate" link) lands
-		// on plugins.php. Checking the transient anywhere else costs two option
-		// queries on every admin request without a persistent object cache.
+		// on plugins.php. Checking the transient anywhere else costs an option
+		// query on every admin request without a persistent object cache.
 		if ( 'plugins.php' !== $pagenow ) {
 			return;
 		}
