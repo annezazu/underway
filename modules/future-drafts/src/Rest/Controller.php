@@ -71,6 +71,7 @@ final class Controller
             'author'         => $userId,
             'posts_per_page' => 200,
             'no_found_rows'  => true,
+            'update_post_term_cache' => false,
             'orderby'        => 'date',
             'order'          => 'DESC',
             'meta_query'     => [
