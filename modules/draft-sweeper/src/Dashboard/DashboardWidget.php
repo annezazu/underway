@@ -111,9 +111,15 @@ final class DashboardWidget
         // doesn't need a second draft_sweeper_refresh request. The dismissal
         // is already saved, so a render failure must not turn into an error:
         // reply without html and let the script fall back to refreshing.
+        $bufferLevel = ob_get_level();
         try {
             $html = $this->renderShell();
         } catch (\Throwable $e) {
+            // Drop any output buffer the failed render left open, or its
+            // partial HTML would be sent ahead of the JSON and break it.
+            while (ob_get_level() > $bufferLevel) {
+                ob_end_clean();
+            }
             wp_send_json_success();
         }
         wp_send_json_success(['html' => $html]);
