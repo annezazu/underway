@@ -31,12 +31,20 @@ final class RecentTopicsProvider
         ];
 
         $query = new \WP_Query($args);
+        $postIds = array_map('intval', $query->posts);
+
+        // Load every post's category and tag relationships in one query,
+        // instead of two term queries per post. Read with get_object_term_cache()
+        // rather than get_the_terms(), which would load each full post object.
+        update_object_term_cache($postIds, 'post');
+
         $freq = [];
-        foreach ($query->posts as $postId) {
-            $cats = wp_get_post_categories($postId, ['fields' => 'ids']);
-            $tags = wp_get_post_tags($postId, ['fields' => 'ids']);
-            foreach (array_merge($cats, $tags) as $id) {
-                $id = (int) $id;
+        foreach ($postIds as $postId) {
+            $cats = get_object_term_cache($postId, 'category');
+            $tags = get_object_term_cache($postId, 'post_tag');
+            $terms = array_merge(is_array($cats) ? $cats : [], is_array($tags) ? $tags : []);
+            foreach ($terms as $term) {
+                $id = (int) $term->term_id;
                 $freq[$id] = ($freq[$id] ?? 0) + 1;
             }
         }
