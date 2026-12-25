@@ -16,6 +16,18 @@ defined( 'ABSPATH' ) || exit;
  */
 final class ModuleRegistry {
 
+	/**
+	 * Options read on most admin requests. They are stored non-autoloaded, so
+	 * each would cost its own query; boot_enabled() loads them in one. Add any
+	 * new non-autoloaded option that is read on every admin request here.
+	 */
+	private const PRIMED_OPTIONS = [
+		Activation::OPT_MODULES,
+		Activation::OPT_AI,
+		Activation::OPT_MODULE_SETTINGS,
+		'draft_sweeper_settings',
+	];
+
 	/** @var array<string,ModuleInterface> */
 	private array $modules = [];
 
@@ -53,6 +65,10 @@ final class ModuleRegistry {
 	}
 
 	public function boot_enabled(): void {
+		if ( function_exists( 'wp_prime_option_caches' ) ) {
+			wp_prime_option_caches( self::PRIMED_OPTIONS );
+		}
+
 		foreach ( $this->enabled() as $module ) {
 			$module->boot();
 		}
