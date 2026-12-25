@@ -70,5 +70,36 @@ final class Widget
         ]);
 
         wp_set_script_translations(self::HANDLE, 'future-drafts');
+
+        $this->preloadEntries();
+    }
+
+    /**
+     * Embed the widget's first GET /entries response in the page so the app
+     * renders without a second request (and a second WordPress bootstrap).
+     * The path must match api.js listEntries() exactly. apiFetch's preloading
+     * middleware serves a GET once, so later re-fetches still hit the server.
+     */
+    private function preloadEntries(): void
+    {
+        if (!current_user_can('edit_posts') || !function_exists('rest_preload_api_request')) {
+            return;
+        }
+
+        $preloaded = array_reduce(
+            ['/' . Controller::NAMESPACE . '/entries'],
+            'rest_preload_api_request',
+            []
+        );
+
+        if ($preloaded === []) {
+            return;
+        }
+
+        wp_add_inline_script(
+            'wp-api-fetch',
+            sprintf('wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( %s ) );', wp_json_encode($preloaded)),
+            'after'
+        );
     }
 }
