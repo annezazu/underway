@@ -174,7 +174,7 @@ final class DashboardWidget
         $nudge = '';
         $aiPicker = $this->plugin->aiDailyPicker();
         if ($aiPicker !== null) {
-            $picked = $aiPicker->pick($scored, $this->topicLabels($topics));
+            $picked = $aiPicker->pick($scored, $this->topicLabels($topics), $this->dayIndex());
             if ($picked !== null) {
                 $todays = ['draft' => $picked['draft'], 'score' => $picked['score']];
                 $nudge = $picked['nudge'];

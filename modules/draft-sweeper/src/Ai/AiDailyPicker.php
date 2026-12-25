@@ -18,6 +18,12 @@ use DraftSweeper\Drafts\DraftSnapshot;
  * Falls back to deterministic top-1 when no provider is available, the
  * AiClient class is missing, or the response can't be parsed.
  *
+ * Each AI call is billed to the site owner, so a successful pick is cached
+ * per user per day in a single user-meta entry. The cache is keyed by a
+ * signature of the candidate IDs and their modified times: a new or edited
+ * draft, or a "Not today" dismissal, changes the candidates and re-asks the
+ * model. Failed or unparseable responses are never cached.
+ *
  * @phpstan-type Scored array{draft: DraftSnapshot, score: \DraftSweeper\Scoring\Score}
  */
 final class AiDailyPicker
@@ -25,6 +31,7 @@ final class AiDailyPicker
     private const MAX_CANDIDATES = 3;
     private const EXCERPT_CHARS  = 200;
     private const MAX_TOKENS     = 160;
+    private const CACHE_META     = '_draft_sweeper_ai_pick';
 
     public function __construct(
         private readonly AiProviderResolver $resolver,
@@ -35,9 +42,10 @@ final class AiDailyPicker
     /**
      * @param list<Scored> $scored
      * @param list<string> $recentTopicLabels  e.g. ['gardening', 'WordPress', 'travel']
+     * @param int|null $day  Site-local day index; when given, the pick is cached for that day.
      * @return array{draft: DraftSnapshot, score: \DraftSweeper\Scoring\Score, nudge: string}|null
      */
-    public function pick(array $scored, array $recentTopicLabels = []): ?array
+    public function pick(array $scored, array $recentTopicLabels = [], ?int $day = null): ?array
     {
         $candidates = $this->deterministic->topN($scored, self::MAX_CANDIDATES);
         if ($candidates === []) {
@@ -51,6 +59,22 @@ final class AiDailyPicker
             return ['draft' => $top['draft'], 'score' => $top['score'], 'nudge' => ''];
         }
 
+        $userId    = $day !== null ? get_current_user_id() : 0;
+        $signature = $userId > 0 ? $this->signature($candidates) : '';
+        if ($userId > 0) {
+            $cached = get_user_meta($userId, self::CACHE_META, true);
+            if (is_array($cached)
+                && ($cached['day'] ?? null) === $day
+                && ($cached['sig'] ?? null) === $signature
+            ) {
+                foreach ($candidates as $row) {
+                    if ($row['draft']->id === (int) ($cached['post_id'] ?? 0)) {
+                        return ['draft' => $row['draft'], 'score' => $row['score'], 'nudge' => (string) ($cached['nudge'] ?? '')];
+                    }
+                }
+            }
+        }
+
         $prompt = $this->buildPrompt($candidates, $recentTopicLabels);
         $text   = $this->callAi($prompt);
 
@@ -59,6 +83,14 @@ final class AiDailyPicker
             if ($parsed !== null) {
                 foreach ($candidates as $row) {
                     if ($row['draft']->id === $parsed['post_id']) {
+                        if ($userId > 0) {
+                            update_user_meta($userId, self::CACHE_META, [
+                                'day'     => $day,
+                                'sig'     => $signature,
+                                'post_id' => $parsed['post_id'],
+                                'nudge'   => $parsed['nudge'],
+                            ]);
+                        }
                         return ['draft' => $row['draft'], 'score' => $row['score'], 'nudge' => $parsed['nudge']];
                     }
                 }
@@ -67,6 +99,23 @@ final class AiDailyPicker
 
         $top = $candidates[0];
         return ['draft' => $top['draft'], 'score' => $top['score'], 'nudge' => ''];
+    }
+
+    /**
+     * Hash of the candidate IDs and their last-modified times. Posts are
+     * already in the object cache from the draft query, so this adds no
+     * database queries.
+     *
+     * @param list<Scored> $candidates
+     */
+    private function signature(array $candidates): string
+    {
+        $parts = [];
+        foreach ($candidates as $row) {
+            $id = $row['draft']->id;
+            $parts[] = $id . ':' . (string) get_post_field('post_modified_gmt', $id);
+        }
+        return md5(implode('|', $parts));
     }
 
     /**
