@@ -28,6 +28,15 @@ final class Onboarding {
 	}
 
 	public function maybe_redirect(): void {
+		global $pagenow;
+
+		// Every activation path in the admin (Plugins screen, Add New cards,
+		// the plugin-information modal, the installer's "Activate" link) lands
+		// on plugins.php. Checking the transient anywhere else costs two option
+		// queries on every admin request without a persistent object cache.
+		if ( 'plugins.php' !== $pagenow ) {
+			return;
+		}
 		if ( ! get_transient( Activation::OPT_REDIRECT ) ) {
 			return;
 		}
