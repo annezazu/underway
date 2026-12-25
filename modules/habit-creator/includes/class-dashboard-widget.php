@@ -201,6 +201,8 @@ final class Dashboard_Widget {
 			return (string) ob_get_clean();
 		}
 
+		self::prime_streak_posts( $patterns );
+
 		$total = count( $patterns );
 		echo '<div class="habit-creator-stack">';
 		foreach ( $patterns as $i => $pattern ) {
@@ -209,6 +211,33 @@ final class Dashboard_Widget {
 		echo '</div>';
 
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Patterns come from a transient, so the posts each streak row links to
+	 * are not in the object cache. Load them in one query up front instead
+	 * of letting every get_permalink() call fetch its post separately.
+	 *
+	 * @param array<int, array<string, mixed>> $patterns
+	 */
+	private static function prime_streak_posts( array $patterns ): void {
+		$ids = [];
+		foreach ( $patterns as $pattern ) {
+			foreach ( (array) ( $pattern['prior_posts'] ?? [] ) as $entry ) {
+				$id = (int) ( $entry['post']['id'] ?? 0 );
+				if ( $id > 0 ) {
+					$ids[ $id ] = $id;
+				}
+			}
+		}
+		if ( ! $ids ) {
+			return;
+		}
+		$ids = array_values( $ids );
+		// With %category% in the permalink structure, get_permalink() also
+		// reads each post's categories, so prime the term cache in that case.
+		$needs_terms = str_contains( (string) get_option( 'permalink_structure' ), '%category%' );
+		_prime_post_caches( $ids, $needs_terms, false );
 	}
 
 	/**
