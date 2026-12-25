@@ -59,8 +59,11 @@ final class DraftRepository
             $createdTs = strtotime($post->post_date) ?: $modifiedTs;
             $days = max(0, (int) floor(($now - $modifiedTs) / DAY_IN_SECONDS));
 
-            $categories = wp_get_post_categories($post->ID, ['fields' => 'ids']);
-            $tags = wp_get_post_tags($post->ID, ['fields' => 'ids']);
+            // get_the_terms() reads the object-term cache that WP_Query
+            // primed above; wp_get_post_categories()/wp_get_post_tags()
+            // would skip it and run a fresh query per taxonomy per draft.
+            $categories = $this->termIds($post, 'category');
+            $tags = $this->termIds($post, 'post_tag');
 
             $title = $post->post_title;
             $content = strip_shortcodes(wp_strip_all_tags($post->post_content));
@@ -93,5 +96,18 @@ final class DraftRepository
         }
 
         return $out;
+    }
+
+    /**
+     * @return int[]
+     */
+    private function termIds(\WP_Post $post, string $taxonomy): array
+    {
+        $terms = get_the_terms($post, $taxonomy);
+        if (!is_array($terms)) {
+            return [];
+        }
+
+        return array_map(static fn ($term): int => (int) $term->term_id, $terms);
     }
 }
