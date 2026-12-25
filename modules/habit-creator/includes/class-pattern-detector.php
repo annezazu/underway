@@ -43,8 +43,8 @@ final class Pattern_Detector {
 
 	public static function run_for_all_authors(): void {
 		$authors = get_users( [
-			'who'    => 'authors',
-			'fields' => [ 'ID' ],
+			'capability' => [ 'edit_posts' ],
+			'fields'     => [ 'ID' ],
 		] );
 
 		foreach ( $authors as $author ) {
@@ -81,20 +81,23 @@ final class Pattern_Detector {
 	 */
 	private static function fetch_user_posts( int $user_id ): array {
 		$query = new \WP_Query( [
-			'author'         => $user_id,
-			'post_type'      => 'post',
-			'post_status'    => 'publish',
-			'posts_per_page' => 500,
-			'orderby'        => 'date',
-			'order'          => 'DESC',
-			'no_found_rows'  => true,
+			'author'                 => $user_id,
+			'post_type'              => 'post',
+			'post_status'            => 'publish',
+			'posts_per_page'         => 500,
+			'orderby'                => 'date',
+			'order'                  => 'DESC',
+			'no_found_rows'          => true,
+			'update_post_meta_cache' => false,
 		] );
 
 		$out = [];
 		foreach ( $query->posts as $post ) {
 			$ts   = (int) get_post_time( 'U', true, $post );
-			$tags = wp_get_post_tags( $post->ID, [ 'fields' => 'all' ] );
-			$cats = wp_get_post_categories( $post->ID, [ 'fields' => 'all' ] );
+			// The query already primed the term cache, so read from it rather
+			// than issuing two more queries per post.
+			$tags = self::cached_terms( $post->ID, 'post_tag' );
+			$cats = self::cached_terms( $post->ID, 'category' );
 
 			$out[] = [
 				'id'           => (int) $post->ID,
@@ -113,6 +116,16 @@ final class Pattern_Detector {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Terms for a post from the object cache primed by WP_Query.
+	 *
+	 * @return \WP_Term[]
+	 */
+	private static function cached_terms( int $post_id, string $taxonomy ): array {
+		$terms = get_the_terms( $post_id, $taxonomy );
+		return is_array( $terms ) ? $terms : [];
 	}
 
 	/**
