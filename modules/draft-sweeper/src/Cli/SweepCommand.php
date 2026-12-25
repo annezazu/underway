@@ -19,7 +19,7 @@ final class SweepCommand
      *
      * ## OPTIONS
      *
-     * [--user=<id>]
+     * [--author=<id>]
      * : Limit to a specific author's drafts. Default: all users.
      *
      * [--limit=<n>]
@@ -31,7 +31,7 @@ final class SweepCommand
      */
     public function top($args, $assoc): void
     {
-        $userId = isset($assoc['user']) ? (int) $assoc['user'] : null;
+        $userId = isset($assoc['author']) ? (int) $assoc['author'] : null;
         $limit = isset($assoc['limit']) ? max(1, (int) $assoc['limit']) : 5;
 
         $drafts = $this->plugin->repository()->recent($userId);
