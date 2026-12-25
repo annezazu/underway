@@ -1,13 +1,17 @@
 (function ($) {
   'use strict';
 
+  function swapInside($widget, html) {
+    $widget.find('.inside').html(html);
+  }
+
   function refresh($widget) {
     return $.post(DraftSweeper.ajaxUrl, {
       action: 'draft_sweeper_refresh',
       nonce: DraftSweeper.nonce,
     }).done(function (resp) {
       if (resp && resp.success) {
-        $widget.find('.inside').html(resp.data.html);
+        swapInside($widget, resp.data.html);
       }
     });
   }
@@ -61,7 +65,13 @@
       action: 'draft_sweeper_dismiss',
       nonce: DraftSweeper.nonce,
       post_id: postId,
-    }).done(function () {
+    }).done(function (resp) {
+      // The dismiss response carries the refreshed widget; only fall back
+      // to a separate refresh request when it doesn't.
+      if (resp && resp.data && resp.data.html) {
+        swapInside($widget, resp.data.html);
+        return;
+      }
       refresh($widget);
     }).fail(function () {
       $item.removeClass('is-dismissing');
