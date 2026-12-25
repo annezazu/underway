@@ -47,7 +47,44 @@ final class DashboardWidget
 
     public function render(): void
     {
+        // Core still calls a dashboard widget's callback when the box is
+        // hidden via Screen Options or collapsed. Skip the draft queries
+        // (and any AI prompt) then; the script loads the widget when the
+        // box is shown or expanded.
+        if ($this->isHiddenOrCollapsed()) {
+            echo self::renderPlaceholder();
+            return;
+        }
         echo $this->renderShell();
+    }
+
+    private function isHiddenOrCollapsed(): bool
+    {
+        if (! function_exists('get_current_screen') || ! function_exists('get_hidden_meta_boxes')) {
+            return false;
+        }
+        $screen = get_current_screen();
+        if (! $screen instanceof \WP_Screen) {
+            return false;
+        }
+        if (in_array(self::WIDGET_ID, get_hidden_meta_boxes($screen), true)) {
+            return true;
+        }
+        $closed = (array) get_user_option('closedpostboxes_' . $screen->id);
+        return in_array(self::WIDGET_ID, $closed, true);
+    }
+
+    /**
+     * Stand-in for a hidden or collapsed widget, mirroring core's
+     * JavaScript-loaded dashboard widgets (Events and News).
+     */
+    private static function renderPlaceholder(): string
+    {
+        return '<div class="ds-lazy">'
+            . '<p class="ds-lazy__loading hide-if-no-js"><span class="spinner is-active"></span>'
+            . esc_html__('Loading…', 'draft-sweeper') . '</p>'
+            . '<p class="hide-if-js">' . esc_html__('This widget requires JavaScript.', 'draft-sweeper') . '</p>'
+            . '</div>';
     }
 
     public function ajaxRefresh(): void
