@@ -243,3 +243,15 @@
   font-size: 14px;
   color: var(--ds-text-secondary);
 }
+
+/* Placeholder shown while a hidden or collapsed widget loads on demand. */
+.ds-lazy__loading {
+  display: flex;
+  align-items: center;
+  color: #50575e;
+}
+
+.ds-lazy__loading .spinner {
+  float: none;
+  margin: 0 8px 0 0;
+}
